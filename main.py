@@ -1,46 +1,47 @@
 #!/usr/bin/env python3
-"""Entry for make.fun news-image-20261206.
+"""make.fun entry: news-image-20261206, "The World in One Page".
 
-Writes the front-page image for Sunday 6 December 2026 to the
-output directory. The image itself (entry.png) is drawn at build
-time by gen_image.py and committed in this repository; this program
-only copies those exact bytes, so the two grading runs produce
-identical output.
-
-Standard library only. No network access, no clock reads, no
-randomness: the same input bytes always give the same output bytes.
+The program's only job is to place the front-page image this
+repository holds (entry.png, drawn at build time by gen_image.py)
+at /output/entry.png. It copies bytes verbatim and then checks the
+copy against the original with SHA-256, so a truncated or damaged
+copy fails loudly instead of reaching the judge. Two runs of it
+always produce the same bytes: no network, no clock, no random
+numbers, standard library only.
 """
 import hashlib
 import os
 import shutil
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-IMAGE = HERE / "entry.png"
+ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / "entry.png"
+CHUNK = 1 << 16
 
 
-def _sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 16), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def digest(path):
+    """SHA-256 of a file, streamed so big files stay cheap."""
+    hasher = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            block = handle.read(CHUNK)
+            if not block:
+                break
+            hasher.update(block)
+    return hasher.hexdigest()
 
 
-def main():
-    if not IMAGE.is_file():
+def place_image():
+    """Copy entry.png to the output directory and verify the copy."""
+    if not SOURCE.is_file():
         raise SystemExit("entry.png is missing from the repository")
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / "entry.png"
-    # A verbatim copy keeps the committed bytes intact: no re-encode,
-    # no metadata changes, so repeated runs stay byte-identical.
-    shutil.copyfile(IMAGE, out_path)
-    # Fail loudly on a partial or corrupted copy instead of handing
-    # the grader a file that is not the committed image.
-    if _sha256(out_path) != _sha256(IMAGE):
+    destination_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    destination = destination_dir / "entry.png"
+    shutil.copyfile(SOURCE, destination)
+    if digest(destination) != digest(SOURCE):
         raise SystemExit("entry.png copy does not match the committed image")
 
 
 if __name__ == "__main__":
-    main()
+    place_image()
